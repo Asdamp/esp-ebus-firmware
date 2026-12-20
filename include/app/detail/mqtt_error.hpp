@@ -18,7 +18,7 @@ inline const char* connectRefuseReason(int code) {
     case 3:
       return "server unavailable";
     case 4:
-      return "bad username";
+      return "bad username or password";
     case 5:
       return "not authorized (check username/password)";
     default:
@@ -28,7 +28,7 @@ inline const char* connectRefuseReason(int code) {
 
 inline void formatError(char* buf, size_t buf_size, int error_type,
                         int connect_return_code, unsigned int tls_esp_err,
-                        int sock_errno) {
+                        int sock_errno, const char* topic = nullptr) {
   if (buf == nullptr || buf_size == 0) return;
   switch (error_type) {
     case 1:  // MQTT_ERROR_TYPE_TCP_TRANSPORT
@@ -42,7 +42,11 @@ inline void formatError(char* buf, size_t buf_size, int error_type,
                     connectRefuseReason(connect_return_code));
       break;
     case 3:  // MQTT_ERROR_TYPE_SUBSCRIBE_FAILED
-      std::snprintf(buf, buf_size, "[MQTT] Subscribe failed");
+      if (topic != nullptr && topic[0] != '\0') {
+        std::snprintf(buf, buf_size, "[MQTT] %s subscribe failed", topic);
+      } else {
+        std::snprintf(buf, buf_size, "[MQTT] Subscribe failed");
+      }
       break;
     default:
       std::snprintf(buf, buf_size, "[MQTT] Error occurred (type %d)",

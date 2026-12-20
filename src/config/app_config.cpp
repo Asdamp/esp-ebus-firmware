@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "app/app_limits.hpp"
+#include "config/detail/json_string.hpp"
 
 void AppConfig::reset() {
   *this = AppConfig{};
@@ -166,14 +167,21 @@ bool AppConfig::mergeFlatJson(
       } else if (key == "mqttUser") {
         mqtt.user.assign(value);
       } else if (key == "mqttPass") {
-        if (value.size() > Mqtt::max_pass_len) {
+        std::string decoded;
+        if (!config::detail::decodeJsonString(value, decoded)) {
           if (error != nullptr) {
-            *error = "mqttPass exceeds maximum length of " +
-                     std::to_string(Mqtt::max_pass_len) + " characters";
+            *error = "mqttPass contains an invalid escape sequence";
           }
           return false;
         }
-        if (!value.empty()) mqtt.pass.assign(value);
+        if (decoded.size() > Mqtt::max_pass_len) {
+          if (error != nullptr) {
+            *error = "mqttPass exceeds maximum length of " +
+                     std::to_string(Mqtt::max_pass_len) + " bytes";
+          }
+          return false;
+        }
+        if (!decoded.empty()) mqtt.pass.assign(decoded);
       } else if (key == "rootTopic") {
         mqtt.root_topic.assign(value);
       } else if (key == "mqttPayload") {

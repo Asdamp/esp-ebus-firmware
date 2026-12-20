@@ -575,21 +575,40 @@ void Mqtt::eventHandler(void* handler_args, esp_event_base_t base,
           0;  // Clear pending subscriptions for reconnect
     } break;
     case MQTT_EVENT_SUBSCRIBED: {
+      static_assert(MQTT_ERROR_TYPE_SUBSCRIBE_FAILED == 3);
+      const char* topic = nullptr;
+      size_t found_idx = self->pending_subs_count_;
       for (size_t i = 0; i < self->pending_subs_count_; ++i) {
         if (self->pending_subs_[i].msg_id == event->msg_id) {
-          char dbg_buf[128];
-          int n = snprintf(dbg_buf, sizeof(dbg_buf), "[MQTT] %s subscribed",
-                           self->pending_subs_[i].topic);
-          if (n > 0 && (size_t)n < sizeof(dbg_buf)) {
-            logger.debug(dbg_buf);
-          }
-          // Remove from pending by shifting remaining
-          for (size_t j = i + 1; j < self->pending_subs_count_; ++j) {
-            self->pending_subs_[j - 1] = self->pending_subs_[j];
-          }
-          self->pending_subs_count_--;
+          topic = self->pending_subs_[i].topic;
+          found_idx = i;
           break;
         }
+      }
+      if (event != nullptr && event->error_handle != nullptr &&
+          event->error_handle->error_type != MQTT_ERROR_TYPE_NONE) {
+        const auto* err = event->error_handle;
+        char err_buf[160];
+        app::detail::mqtt::formatError(
+            err_buf, sizeof(err_buf), static_cast<int>(err->error_type),
+            static_cast<int>(err->connect_return_code),
+            static_cast<unsigned int>(err->esp_tls_last_esp_err),
+            err->esp_transport_sock_errno, topic);
+        logger.error(err_buf);
+      } else if (topic != nullptr) {
+        char dbg_buf[160];
+        int n = snprintf(dbg_buf, sizeof(dbg_buf), "[MQTT] %s subscribed",
+                         topic);
+        if (n > 0 && (size_t)n < sizeof(dbg_buf)) {
+          logger.debug(dbg_buf);
+        }
+      }
+      if (found_idx < self->pending_subs_count_) {
+        // Remove from pending by shifting remaining
+        for (size_t j = found_idx + 1; j < self->pending_subs_count_; ++j) {
+          self->pending_subs_[j - 1] = self->pending_subs_[j];
+        }
+        self->pending_subs_count_--;
       }
     } break;
     case MQTT_EVENT_UNSUBSCRIBED:

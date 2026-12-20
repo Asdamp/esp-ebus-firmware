@@ -225,6 +225,16 @@ TEST_CASE("MQTT password roundtrips 32/64 chars and config POST rejects 65",
   req.content_len = static_cast<int>(req.body.size());
   REQUIRE(handler(&req) == ESP_OK);
   REQUIRE(req.status == "400 Bad Request");
-  REQUIRE(req.final_body.find("max") != std::string::npos);
+  REQUIRE(req.final_body.find("bytes") != std::string::npos);
   REQUIRE(std::string(ConfigManager::readString("mqttPass")) == pass64);
+
+  // Escaped JSON password of 64 decoded bytes (65 raw bytes) succeeds and is
+  // stored unescaped.
+  httpd_req_t req_escaped{};
+  req_escaped.body = R"({"mqttPass":")" + std::string(63, 's') + R"(\\"})";
+  req_escaped.content_len = static_cast<int>(req_escaped.body.size());
+  REQUIRE(handler(&req_escaped) == ESP_OK);
+  REQUIRE(req_escaped.status == "200 OK");
+  REQUIRE(std::string(ConfigManager::readString("mqttPass")) ==
+          std::string(63, 's') + "\\");
 }
